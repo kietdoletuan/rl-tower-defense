@@ -1,7 +1,7 @@
 from bridge import get, post
 
 TOWER = "DartMonkey"
-GRID_STEP = 10
+GRID_STEP = 5
 
 def find_box():
     track = get("/api/v1/map")

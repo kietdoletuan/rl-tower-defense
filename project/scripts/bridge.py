@@ -5,7 +5,7 @@ import urllib.request
 import uuid
 
 BASE = "http://127.0.0.1:15527"   
-MAP = "Tutorial"                  
+MAP = "Cubism"                  
 MODE = "Standard"
 DIFFICULTY = "Medium"
 LAST_ROUND = 40                   
@@ -67,8 +67,8 @@ def send(action, fields, expect):
         body['expect'] = expect
     record = post("/api/v1/command", body)
     polls = 0
-    while record["status"] == "queued" and polls <= 50:
-        time.sleep(0.1)
+    while record["status"] == "queued" and polls <= 500:
+        time.sleep(0.001)
         record = get("/api/v1/commands/" + record["command_id"])
         polls += 1
     if record["status"] != "executed":
@@ -87,7 +87,7 @@ def clear_popup(state):
         return
     if popup["kind"] not in BUTTON_FOR:
         print("NOT A BUTTON I CAN CLICK", popup["class"], popup["kind"], "DO IT BY HAND GOT LIKE A SECOND")
-        time.sleep(1)
+        time.sleep(20)
         return
     button = BUTTON_FOR[popup["kind"]]
     expect = {"popup_class" : popup["class"]}
@@ -111,14 +111,32 @@ def wait_for_build_phase(limit_in_seconds):
     start = time.time()
     while time.time() - start < limit_in_seconds:
         state = get("/api/v1/state")
-        if state["popup"] is not None:
-            clear_popup(state)
-        elif state["match"] is not None and state["match"]["result"] is not None:
+        if state["match"] is not None and state["match"]["result"] is not None:
             return state
+        elif state["popup"] is not None:
+            clear_popup(state)
         elif state["ready"] and state["round"] is not None and not state["round"]["active"]:
             return state
-        time.sleep(0.2)
+        time.sleep(0.01)
     raise RuntimeError("build phase not reached in " + str(limit_in_seconds) + " s")
+
+def wait_for_round_start(old_index, limit_in_seconds):
+    start = time.time()
+    while time.time() - start < limit_in_seconds:
+        state = get("/api/v1/state")
+        if state["match"] is not None and state["match"]["result"] is not None:
+            return
+        if state["round"] is not None:
+            if state["round"]["active"] or state["round"]["index"] != old_index:
+                return
+        time.sleep(0.01)
+    raise RuntimeError("round did not start in " + str(limit_in_seconds) + " s")
+
+def start_round(state):
+    record = send("start_round", {}, tower_expect(state))
+    if record["status"] != "executed":
+        raise RuntimeError("start_round failed: " + str(record["reason"]) + " " + str(record["detail"]))
+    return record
 
 def start_new_game(speed):
     state = get("/api/v1/state")
