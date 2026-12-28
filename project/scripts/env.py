@@ -2,26 +2,23 @@ import json
 import os
 import bridge
 import placement
+import config
 import random
 import math
 from concurrent.futures import ThreadPoolExecutor
 
 POOL = ThreadPoolExecutor(24)
 
-BANNED = ["MortarMonkey", "DartlingGunner"]
-SPOTS_PER_TOWER = 30
-RUN = "run1"
-GAMMA = 0.99
 
 OUTPUTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "outputs")
 
-random.seed(42)
+random.seed(config.SEED)
 
 spots = None
 catalog = None
 
 def load_spots(state, catalog):
-    file_name = "spots_" + RUN + "_" + state["match"]["map"] + "_" + str(placement.GRID_STEP) + ".json"
+    file_name = "spots_" + config.RUN + "_" + state["match"]["map"] + "_" + str(config.GRID_STEP) + ".json"
     path = os.path.join(OUTPUTS, file_name)
 
     spots = {}
@@ -31,7 +28,7 @@ def load_spots(state, catalog):
 
     missing = []
     for tower in catalog["towers"]:
-        usable = tower["in_inventory"] and tower["unlocked"] and tower["id"] not in BANNED
+        usable = tower["in_inventory"] and tower["unlocked"] and tower["id"] in config.ALLOWED
         if usable and tower["id"] not in spots:
             missing.append(tower["id"])
 
@@ -51,14 +48,14 @@ def load_spots(state, catalog):
 
 def sample_spots(spots, tower_id):
     saved = spots[tower_id]
-    count = min(2 * SPOTS_PER_TOWER, len(saved))
+    count = min(2 * config.SPOTS_PER_TOWER, len(saved))
     picked = random.sample(saved, count)
     still_valid = placement.find_valid_spots(picked, tower_id)
-    return still_valid[:SPOTS_PER_TOWER]
+    return still_valid[:config.SPOTS_PER_TOWER]
 
 def reset():
     global spots, catalog
-    bridge.start_new_game(100)
+    bridge.start_new_game(config.SPEED)
 
     state = bridge.wait_for_build_phase(30)
 
@@ -74,7 +71,7 @@ def possible_actions(state, spots, catalog):
 
     actions = [{"kind" : "start_round"}]
 
-    available_towers = [tower_dict for tower_dict in catalog['towers'] if tower_dict['in_inventory'] == True and tower_dict['cost'] <= current_cash and tower_dict['unlocked'] == True and not tower_dict['id'] in BANNED]
+    available_towers = [tower_dict for tower_dict in catalog['towers'] if tower_dict['in_inventory'] == True and tower_dict['cost'] <= current_cash and tower_dict['unlocked'] == True and tower_dict['id'] in config.ALLOWED]
 
     def check(tower):
         return sample_spots(spots, tower['id'])
@@ -131,17 +128,17 @@ def do_action(state, action):
 
 def lives_score(state, next_state):
 
-    lives_reward = 10 * math.sqrt(max(0, next_state['lives']) / next_state['starting_lives']) - 10 * math.sqrt(state['lives'] / state['starting_lives'])
+    lives_reward = config.LIVES_REWARD * math.sqrt(max(0, next_state['lives']) / next_state['starting_lives']) - config.LIVES_REWARD * math.sqrt(state['lives'] / state['starting_lives'])
 
     return lives_reward
 
 def invest_score(state, next_state, done):
 
-    new_invst = sum([tower['worth'] for tower in next_state['towers']]) / 10000 if not done else 0
+    new_invst = sum([tower['worth'] for tower in next_state['towers']]) / config.INVEST_SCALE if not done else 0
 
-    old_invst = sum([tower['worth'] for tower in state['towers']]) / 10000
+    old_invst = sum([tower['worth'] for tower in state['towers']]) / config.INVEST_SCALE
 
-    invest_reward = GAMMA * new_invst - old_invst
+    invest_reward = config.GAMMA * new_invst - old_invst
 
     return invest_reward
 
@@ -153,49 +150,17 @@ def step(state, action):
 
     live_reward = lives_score(state, next_state)
     invest_reward = invest_score(state, next_state, done)
-    round_reward = 1 if action['kind'] == "start_round" and next_state['match']['result'] != 'defeat' and not refused else 0
-    win_reward = 10 if next_state['match']['result'] == 'victory' else 0
+    round_reward = config.ROUND_REWARD if action['kind'] == "start_round" and next_state['match']['result'] != 'defeat' and not refused else 0
+    win_reward = config.WIN_REWARD if next_state['match']['result'] == 'victory' else 0
 
     r = live_reward + invest_reward + round_reward + win_reward
 
     return next_state, r, done, refused
 
 def main():
-    print("TEST 1: place a Dart, then clear a round")
     state, spots, catalog = reset()
     actions = possible_actions(state, spots, catalog)
     print("actions on the empty board:", len(actions))
-    
-    dart = None
-    for action in actions:
-        if action["kind"] == "place" and action["tower"] == "DartMonkey":
-            dart = action
-            break
-    
-    state, r, done, refused = step(state, dart)
-    print("place    reward", round(r, 4), "| towers", len(state["towers"]), "| done", done, "| refused", refused)
-
-    state, r, done, refused = step(state, {"kind": "start_round"})
-    print("round    reward", round(r, 4), "| lives", state["lives"], "| index", state["round"]["index"], "| done", done, "| refused", refused)
-    
-    print("TEST 2: empty board until it loses")
-    state, spots, catalog = reset()
-    done = False
-    while not done:
-        state, r, done, refused = step(state, {"kind": "start_round"})
-        print("round    reward", round(r, 4), "| lives", state["lives"], "| result", state["match"]["result"], "| done", done, "| refused", refused)
-    
-    print("TEST 3: reset after a defeat")
-    state, spots, catalog = reset()
-    print("cash", state["cash"], "| lives", state["lives"], "| index", state["round"]["index"], "| towers", len(state["towers"]))
-    
-    print("TEST 4: is the round already active right after start_round?")
-    bridge.start_round(state)
-    state = bridge.get("/api/v1/state")
-    print("active", state["round"]["active"], "| index", state["round"]["index"])
-
-
-
 
 if __name__ == "__main__":
-    main()    
+    main()

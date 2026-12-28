@@ -3,13 +3,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-
-BASE = "http://127.0.0.1:15527"   
-MAP = "Cubism"                  
-MODE = "Standard"
-DIFFICULTY = "Medium"
-LAST_ROUND = 40                   
-HERO = "Quincy"                   
+import config
 
 BUTTON_FOR = {
     "level_up": "continue",
@@ -32,7 +26,7 @@ BUTTON_FOR = {
 def get(path):
     delays = [0.25, 0.5]
     attempt = 0
-    request = urllib.request.Request(BASE + path)
+    request = urllib.request.Request(config.BASE + path)
     while True:
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
@@ -48,7 +42,7 @@ def get(path):
 
 def post(path, body):
     data = json.dumps(body).encode("utf-8")
-    request = urllib.request.Request(BASE+path, data=data, method="POST")
+    request = urllib.request.Request(config.BASE+path, data=data, method="POST")
     request.add_header("Content-Type", "application/json")
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
@@ -144,7 +138,7 @@ def start_new_game(speed):
         send("go_home", {}, match_expect(state))
     wait_for_main_menu(60)
     started = time.time()
-    fields = {"map": MAP, "difficulty": DIFFICULTY, "mode": MODE, "hero": HERO, "replace_saved": True}
+    fields = {"map": config.MAP, "difficulty": config.DIFFICULTY, "mode": config.MODE, "hero": config.HERO, "replace_saved": True}
     record = send("start_match", fields, None)
     if record["status"] != "executed":
         raise RuntimeError("start_match refused: " + str(record["reason"]) + " " + str(record["detail"]))
