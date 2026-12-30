@@ -49,10 +49,14 @@ def play(network, epsilon, current_map):
 
 def main():
     checkpoint_path = sys.argv[1]
-    games = int(sys.argv[2]) if len(sys.argv) > 2 else GAMES
+    games = {"trained": GAMES, "random": GAMES}
+    seed = SEED
+    if len(sys.argv) > 2:
+        games = {"trained": int(sys.argv[2]), "random": int(sys.argv[3])}
+        seed = int(sys.argv[4])
 
-    random.seed(SEED)
-    torch.manual_seed(SEED)
+    random.seed(seed)
+    torch.manual_seed(seed)
 
     network = Model()
     network.load_state_dict(torch.load(checkpoint_path, map_location="cpu")["online"])
@@ -69,9 +73,9 @@ def main():
     wins = {"trained": 0, "random": 0}
     failed_in_a_row = 0
 
-    while min(finished.values()) < games:
+    while finished != games:
         for name in PLAYERS:
-            if finished[name] == games:
+            if finished[name] == games[name]:
                 continue
             start = time.time()
             try:
@@ -80,7 +84,6 @@ def main():
                     current_map = bridge.get("/api/v1/map")
                 state, record, refusals = play(network, PLAYERS[name], current_map)
             except Exception as error:
-                # a crashed game is written down and played again, never counted as a loss
                 failed_in_a_row += 1
                 print(name, "FAILED:", repr(error), flush=True)
                 saving.save_row(os.path.join(folder, name), {"seconds": round(time.time() - start, 1), "error": repr(error)})
