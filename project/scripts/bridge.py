@@ -15,6 +15,7 @@ BUTTON_FOR = {
     "defeat": "home",
     "match_rewards": "next",
     "daily_rewards": "back",
+    "collection_event": "back",
     "update_notice": "ok",
     "title_screen": "start",
     "modded_client_notice": "continue",
@@ -140,6 +141,10 @@ def start_new_game(speed):
     started = time.time()
     fields = {"map": config.MAP, "difficulty": config.DIFFICULTY, "mode": config.MODE, "hero": config.HERO, "replace_saved": True}
     record = send("start_match", fields, None)
+    if record.get("reason") == "not_on_main_menu":
+        # a screen opened just after the menu check: close it and try once more
+        wait_for_main_menu(60)
+        record = send("start_match", fields, None)
     if record["status"] != "executed":
         raise RuntimeError("start_match refused: " + str(record["reason"]) + " " + str(record["detail"]))
     state = wait_for_build_phase(120)
