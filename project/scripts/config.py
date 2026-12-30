@@ -6,6 +6,9 @@ ALLOWED = {
     "Quincy": 4,
 }
 
+# most of each tower allowed on the board; towers not listed have no limit
+TOWER_LIMITS = {"SniperMonkey": 0}
+
 KINDS = {"start_round": 0, "place": 1, "upgrade": 2}
 
 BOARD_SCALE = 150
@@ -29,7 +32,9 @@ RUN = "run1"
 SEED = 42
 BUFFER_SIZE = 50000
 EPSILON = 0.4
+EPSILON_DECAY = 30000
 
+HUBER_DELTA = 50
 GAMMA = 0.99
 ROUND_REWARD = 1
 LIVES_REWARD = 10

@@ -73,6 +73,13 @@ def possible_actions(state, spots, catalog):
 
     available_towers = [tower_dict for tower_dict in catalog['towers'] if tower_dict['in_inventory'] == True and tower_dict['cost'] <= current_cash and tower_dict['unlocked'] == True and tower_dict['id'] in config.ALLOWED]
 
+    def under_limit(tower):
+        limit = config.TOWER_LIMITS.get(tower['id'])
+        placed = [t for t in state['towers'] if t['base_id'] == tower['id']]
+        return limit is None or len(placed) < limit
+
+    available_towers = [tower for tower in available_towers if under_limit(tower)]
+
     def check(tower):
         return sample_spots(spots, tower['id'])
 
@@ -132,13 +139,13 @@ def lives_score(state, next_state):
 
     return lives_reward
 
-def invest_score(state, next_state, done):
+def invest_score(state, next_state, done, discount):
 
     new_invst = sum([tower['worth'] for tower in next_state['towers']]) / config.INVEST_SCALE if not done else 0
 
     old_invst = sum([tower['worth'] for tower in state['towers']]) / config.INVEST_SCALE
 
-    invest_reward = config.GAMMA * new_invst - old_invst
+    invest_reward = discount * new_invst - old_invst
 
     return invest_reward
 
@@ -148,14 +155,18 @@ def step(state, action):
 
     done = True if next_state['match']['result'] == 'victory' or next_state['match']['result'] == 'defeat' else False
 
+    discount = config.GAMMA if action['kind'] == 'start_round' else 1
+    
     live_reward = lives_score(state, next_state)
-    invest_reward = invest_score(state, next_state, done)
+    invest_reward = invest_score(state, next_state, done, discount)
     round_reward = config.ROUND_REWARD if action['kind'] == "start_round" and next_state['match']['result'] != 'defeat' and not refused else 0
     win_reward = config.WIN_REWARD if next_state['match']['result'] == 'victory' else 0
 
     r = live_reward + invest_reward + round_reward + win_reward
 
-    return next_state, r, done, refused
+    
+
+    return next_state, r, done, refused, discount
 
 def main():
     state, spots, catalog = reset()
